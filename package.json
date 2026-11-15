@@ -1,0 +1,6 @@
+{
+  "name": "consulta-cnpj",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Consulta de CNPJ por Nome da Empresa ou Numero do CNPJ (Receita Federal / BrasilAPI)"
+}

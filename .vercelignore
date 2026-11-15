@@ -1,0 +1,5 @@
+app.py
+requirements.txt
+__pycache__
+.vercel
+.env

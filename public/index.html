@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Consulta CNPJ — Busca por Nome ou CNPJ</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="logo.png" alt="Logo" />
+      <div>
+        <h1>🔍 Consulta CNPJ — Agente IA</h1>
+        <span class="muted">Busque pelo <b>Nome da Empresa</b> ou pelo <b>Número do CNPJ</b></span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <form id="searchForm">
+        <div class="row">
+          <label class="grow">Nome da Empresa ou CNPJ
+            <input type="text" id="termo" placeholder="Ex.: Magazine Luiza, Padaria Real ou 47.960.950/0001-21" required />
+          </label>
+          <label class="city-col">Cidade / UF (opcional p/ nome)
+            <input type="text" id="cidade" placeholder="Ex.: Campinas SP" />
+          </label>
+          <button type="submit" id="searchBtn">🔍 Consultar</button>
+        </div>
+      </form>
+      <div class="examples">
+        <span class="muted">Testar rápido:</span>
+        <button type="button" class="chip" data-q="Magazine Luiza">🏢 Magazine Luiza</button>
+        <button type="button" class="chip" data-q="Nubank">🏢 Nubank</button>
+        <button type="button" class="chip" data-q="06990590000123">🔢 Google Brasil (CNPJ)</button>
+      </div>
+    </section>
+
+    <div id="statusMsg" class="status-msg" hidden></div>
+
+    <!-- Lista de empresas encontradas na busca por nome -->
+    <section class="card" id="nameResultsCard" hidden>
+      <h2 id="nameResultsTitle">Empresas encontradas</h2>
+      <p class="muted">Clique em <b>Ver Quadro Societário e Detalhes</b> na empresa desejada:</p>
+      <div id="nameResultsList" class="company-list"></div>
+    </section>
+
+    <!-- Detalhes completos da empresa selecionada -->
+    <section class="card" id="companyCard" hidden>
+      <div class="company-header">
+        <div>
+          <h2 id="empRazao"></h2>
+          <div id="empFantasia" class="fantasia"></div>
+        </div>
+        <div class="badges">
+          <span id="empSituacao" class="badge"></span>
+          <span id="empFonte" class="muted"></span>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <span class="metric-label">📄 CNPJ</span>
+          <strong id="mCnpj"></strong>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">📞 Telefone</span>
+          <strong id="mTel"></strong>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">📧 E-mail</span>
+          <strong id="mEmail"></strong>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">💰 Capital Social</span>
+          <strong id="mCapital"></strong>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button type="button" class="tab active" data-tab="tabSocios">👥 Sócios (<span id="countSocios">0</span>)</button>
+        <button type="button" class="tab" data-tab="tabEndereco">📍 Endereço e Contatos</button>
+        <button type="button" class="tab" data-tab="tabAtividade">🏭 Atividade (CNAE)</button>
+        <button type="button" class="tab" data-tab="tabJson">📋 Dados Completos (JSON)</button>
+      </div>
+
+      <div id="tabSocios" class="tab-panel">
+        <div id="sociosList" class="socios-grid"></div>
+      </div>
+
+      <div id="tabEndereco" class="tab-panel" hidden>
+        <div id="enderecoBox" class="info-table"></div>
+      </div>
+
+      <div id="tabAtividade" class="tab-panel" hidden>
+        <div id="atividadeBox" class="info-table"></div>
+      </div>
+
+      <div id="tabJson" class="tab-panel" hidden>
+        <pre id="jsonBox" class="json-pre"></pre>
+      </div>
+
+      <div class="export-row">
+        <button type="button" id="btnDownloadCsv" class="secondary">📥 Baixar Planilha (Excel / CSV)</button>
+        <button type="button" id="btnDownloadJson" class="secondary">📥 Baixar JSON</button>
+      </div>
+    </section>
+
+    <!-- Histórico recente -->
+    <section class="card" id="historyCard" hidden>
+      <h3>📜 Histórico Recente</h3>
+      <div id="historyList" class="examples"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
