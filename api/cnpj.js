@@ -2,6 +2,8 @@
 //   GET /api/cnpj?cnpj=47960950000121
 //   GET /api/cnpj?nome=Magazine+Luiza&cidade=Franca
 
+const https = require('https');
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
 function limparCnpj(v) {
@@ -62,6 +64,7 @@ function normalizarReceitaWs(d) {
 
 async function consultarPorNumero(cnpj) {
   const limpo = limparCnpj(cnpj);
+
   // 1. BrasilAPI (principal)
   try {
     const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${limpo}`, {
@@ -76,7 +79,20 @@ async function consultarPorNumero(cnpj) {
     }
   } catch (_) {}
 
-  // 2. ReceitaWS (fallback)
+  // 2. Minha Receita (fallback 1)
+  try {
+    const rMr = await fetch(`https://minhareceita.org/${limpo}`, {
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+    });
+    if (rMr.ok) {
+      const dados = await rMr.json();
+      if (dados && dados.cnpj) {
+        return { ok: true, dados, fonte: 'Minha Receita' };
+      }
+    }
+  } catch (_) {}
+
+  // 3. ReceitaWS (fallback 2)
   try {
     const r2 = await fetch(`https://receitaws.com.br/v1/cnpj/${limpo}`, {
       headers: { 'User-Agent': UA, Accept: 'application/json' },
@@ -103,7 +119,7 @@ function extrairCnpjsDeHtml(rawHtml) {
   const regexes = [
     /\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/g,
     /\d{8}\/\d{4}-\d{2}/g,
-    /(?:cnpj|office|empresa|empresas|consulta)[/=-](\d{14})/gi,
+    /(?:cnpj|office|empresa|empresas|consulta|cadastro)[/=\-_](\d{14})/gi,
     /(?<!\d)(\d{8}00\d{4})(?!\d)/g,
     /(?<!\d)(\d{14})(?=[/"'&?#\s<>])/g,
   ];
@@ -122,31 +138,99 @@ function extrairCnpjsDeHtml(rawHtml) {
   return achados;
 }
 
+function httpsGet(url, customHeaders = {}) {
+  return new Promise((resolve, reject) => {
+    try {
+      const u = new URL(url);
+      const options = {
+        hostname: u.hostname,
+        port: 443,
+        path: u.pathname + u.search,
+        method: 'GET',
+        headers: {
+          'User-Agent': UA,
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+          'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
+          'Referer': 'https://br.search.yahoo.com/',
+          ...customHeaders,
+        },
+        timeout: 10000,
+      };
+
+      const req = https.request(options, (res) => {
+        let data = '';
+        res.on('data', (chunk) => { data += chunk; });
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, data }));
+      });
+      req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); });
+      req.on('error', reject);
+      req.end();
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
+async function fetchYahoo(termo) {
+  let url = 'https://br.search.yahoo.com/search?p=' + encodeURIComponent(termo);
+  let cookies = [];
+  for (let i = 0; i < 4; i++) {
+    const cookieHeader = cookies.map((c) => c.split(';')[0]).join('; ');
+    const res = await httpsGet(url, cookieHeader ? { Cookie: cookieHeader } : {});
+    if (res.headers && res.headers['set-cookie']) {
+      cookies.push(...res.headers['set-cookie']);
+    }
+    if (res.status === 301 || res.status === 302 || res.status === 307) {
+      let loc = res.headers.location;
+      if (loc && loc.startsWith('/')) {
+        loc = new URL(loc, url).toString();
+      }
+      url = loc;
+      continue;
+    }
+    return res.data || '';
+  }
+  return '';
+}
+
+async function fetchBing(termo) {
+  try {
+    const res = await fetch('https://www.bing.com/search?q=' + encodeURIComponent(termo), {
+      headers: {
+        'User-Agent': UA,
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'pt-BR,pt;q=0.9',
+        'Referer': 'https://www.bing.com/',
+      },
+    });
+    if (res.ok) return await res.text();
+  } catch (_) {}
+  return '';
+}
+
 async function buscarPorNome(nome, cidadeUf) {
   const consultas = [];
   if (cidadeUf) consultas.push(`${nome} ${cidadeUf} CNPJ`);
   consultas.push(`${nome} CNPJ`);
+  consultas.push(`"${nome}" CNPJ`);
 
   const cnpjs = [];
-  for (const termo of consultas) {
-    const q = encodeURIComponent(termo);
-    const urls = [
-      `https://www.bing.com/search?q=${q}`,
-      `https://br.search.yahoo.com/search?p=${q}`,
-    ];
-    for (const url of urls) {
-      try {
-        const r = await fetch(url, { headers: { 'User-Agent': UA } });
-        if (r.ok) {
-          const html = await r.text();
-          for (const c of extrairCnpjsDeHtml(html)) {
-            if (!cnpjs.includes(c)) cnpjs.push(c);
-          }
-        }
-      } catch (_) {}
-      if (cnpjs.length >= 6) break;
+  const addCn = (lista) => {
+    for (const c of lista) {
+      if (!cnpjs.includes(c)) cnpjs.push(c);
     }
-    if (cnpjs.length >= 3) break;
+  };
+
+  for (const termo of consultas) {
+    const [yHtml, bHtml] = await Promise.all([
+      fetchYahoo(termo).catch(() => ''),
+      fetchBing(termo).catch(() => ''),
+    ]);
+
+    addCn(extrairCnpjsDeHtml(yHtml));
+    addCn(extrairCnpjsDeHtml(bHtml));
+
+    if (cnpjs.length >= 6) break;
   }
 
   const lote = cnpjs.slice(0, 8);

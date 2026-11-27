@@ -224,6 +224,23 @@ def consultar_cnpj_brasilapi(cnpj: str) -> dict:
         return {"sucesso": False, "erro": f"Erro inesperado: {str(e)}"}
 
 
+def consultar_cnpj_minhareceita(cnpj: str) -> dict:
+    """Consulta CNPJ na Minha Receita (fallback 1 - gratuita e rápida)."""
+    cnpj_limpo = limpar_cnpj(cnpj)
+    url = f"https://minhareceita.org/{cnpj_limpo}"
+    try:
+        response = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+        if response.status_code == 200:
+            dados = response.json()
+            if dados and dados.get("cnpj"):
+                return {"sucesso": True, "dados": dados, "fonte": "Minha Receita"}
+        elif response.status_code == 404:
+            return {"sucesso": False, "erro": "CNPJ não encontrado na base de dados."}
+        return {"sucesso": False, "erro": f"Erro {response.status_code} na Minha Receita"}
+    except Exception as e:
+        return {"sucesso": False, "erro": str(e)}
+
+
 def consultar_cnpj_receitaws(cnpj: str) -> dict:
     """Consulta CNPJ na ReceitaWS (fallback - gratuita com limite de 3/min)."""
     cnpj_limpo = limpar_cnpj(cnpj)
@@ -347,13 +364,13 @@ def buscar_empresas_por_nome(nome: str, cidade_uf: str = "", limite: int = 8) ->
     if cidade_uf:
         consultas.append(f"{nome} {cidade_uf} CNPJ")
     consultas.append(f"{nome} CNPJ")
+    consultas.append(f'"{nome}" CNPJ')
 
     cnpjs_candidatos = []
     for termo in consultas:
         q = quote_plus(termo)
         urls = [
             f"https://www.bing.com/search?q={q}",
-            f"https://br.search.yahoo.com/search?p={q}",
         ]
         for url in urls:
             try:
@@ -364,9 +381,9 @@ def buscar_empresas_por_nome(nome: str, cidade_uf: str = "", limite: int = 8) ->
                             cnpjs_candidatos.append(c)
             except Exception:
                 pass
-            if len(cnpjs_candidatos) >= 3:
+            if len(cnpjs_candidatos) >= 4:
                 break
-        if cnpjs_candidatos:
+        if len(cnpjs_candidatos) >= 4:
             break
 
     cnpjs_candidatos = cnpjs_candidatos[:limite]
@@ -374,7 +391,7 @@ def buscar_empresas_por_nome(nome: str, cidade_uf: str = "", limite: int = 8) ->
         return []
 
     def _consultar_um(c):
-        res = consultar_cnpj_brasilapi(c)
+        res = consultar_cnpj(c)
         if res.get("sucesso"):
             return res["dados"]
         return None
@@ -399,21 +416,19 @@ def buscar_empresas_por_nome(nome: str, cidade_uf: str = "", limite: int = 8) ->
 
 
 def consultar_cnpj(cnpj: str) -> dict:
-    """Consulta CNPJ usando BrasilAPI com fallback para ReceitaWS."""
-    # Tenta BrasilAPI primeiro (mais rápida e sem limite rígido)
+    """Consulta CNPJ usando BrasilAPI com fallbacks para Minha Receita e ReceitaWS."""
     resultado = consultar_cnpj_brasilapi(cnpj)
-    
     if resultado["sucesso"]:
         return resultado
-    
-    # Se falhar, tenta ReceitaWS como fallback
-    st.info("⏳ Tentando fonte alternativa (ReceitaWS)...")
+
+    resultado_mr = consultar_cnpj_minhareceita(cnpj)
+    if resultado_mr["sucesso"]:
+        return resultado_mr
+
     resultado_fallback = consultar_cnpj_receitaws(cnpj)
-    
     if resultado_fallback["sucesso"]:
         return resultado_fallback
-    
-    # Se ambas falharem, retorna o erro original
+
     return resultado
 
 
